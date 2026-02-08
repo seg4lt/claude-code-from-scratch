@@ -36,7 +36,34 @@ impl Tool {
         };
         read_tool
     }
-    
+
+    pub fn bash() -> Self {
+        let command_param = ToolPropertiesInfo {
+            ty: PropType::String,
+            description: "The command to execute".to_string(),
+        };
+        let mut properties = HashMap::new();
+        properties.insert("command".to_string(), command_param);
+
+        let required = properties
+            .keys()
+            .map(|k| k.to_string())
+            .collect::<Vec<String>>();
+
+        let bash_tool: Tool = Tool::Function {
+            function: ToolFunction {
+                name: "Bash".to_string(),
+                description: "Execute a shell command".to_string(),
+                parameters: ToolParam {
+                    ty: ToolParamType::Object,
+                    properties,
+                    required,
+                },
+            },
+        };
+        bash_tool
+    }
+
     pub fn write() -> Self {
         let file_path_param = ToolPropertiesInfo {
             ty: PropType::String,

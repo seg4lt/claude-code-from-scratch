@@ -2,7 +2,10 @@ use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use dotenvy;
 use serde_json::{Value, json};
-use std::{env, process};
+use std::{
+    env,
+    process::{self, Command},
+};
 
 use crate::{
     message::{Message, Role},
@@ -47,7 +50,7 @@ async fn main() -> color_eyre::Result<()> {
         .with_api_key(api_key);
 
     let client = Client::with_config(config);
-    let tools = vec![Tool::read(), Tool::write()];
+    let tools = vec![Tool::read(), Tool::write(), Tool::bash()];
 
     let mut messages: Vec<Message> = Vec::with_capacity(100);
     messages.push(Message {
@@ -92,6 +95,18 @@ async fn main() -> color_eyre::Result<()> {
             for tool_call_value in tool_calls {
                 let tool_call = ToolCall::parse_from_value(tool_call_value)?;
                 match tool_call {
+                    ToolCallType::Bash(b) => {
+                        let out = Command::new("bash").arg("-c").arg(b.command).output()?;
+                        let mut tool_output = String::new();
+                        tool_output.push_str(&String::from_utf8_lossy(&out.stdout));
+                        tool_output.push_str(&String::from_utf8_lossy(&out.stderr));
+                        messages.push(Message {
+                            role: Role::Tool,
+                            content: Some(tool_output),
+                            tool_call_id: b.tool_call_id,
+                            tool_calls: None,
+                        });
+                    }
                     ToolCallType::Read(read_tool_call) => {
                         let tool_output = match std::fs::read_to_string(&read_tool_call.file_path) {
                             Ok(c) => c,

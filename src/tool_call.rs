@@ -31,6 +31,12 @@ impl ToolCall {
                     param.tool_call_id = Some(id.clone());
                     Ok(ToolCallType::Write(param))
                 }
+                "Bash" => {
+                    let mut param: BashToolCallParam = serde_json::from_str(&function.arguments)
+                        .wrap_err("Failed to parse bash tool arguments")?;
+                    param.tool_call_id = Some(id.clone());
+                    Ok(ToolCallType::Bash(param))
+                }
                 _ => {
                     bail!("Unknown function name: {}", function.name);
                 }
@@ -49,12 +55,18 @@ pub struct FunctionCall {
 pub enum ToolCallType {
     Read(ReadToolCallParam),
     Write(WriteToolCallParam),
+    Bash(BashToolCallParam),
 }
 
 #[derive(Deserialize, Debug, PartialEq)]
 pub struct ReadToolCallParam {
     pub tool_call_id: Option<String>,
     pub file_path: String,
+}
+#[derive(Deserialize, Debug, PartialEq)]
+pub struct BashToolCallParam {
+    pub tool_call_id: Option<String>,
+    pub command: String,
 }
 
 #[derive(Deserialize, Debug, PartialEq)]
