@@ -36,6 +36,38 @@ impl Tool {
         };
         read_tool
     }
+    
+    pub fn write() -> Self {
+        let file_path_param = ToolPropertiesInfo {
+            ty: PropType::String,
+            description: "The path of the file to write to".to_string(),
+        };
+        let content = ToolPropertiesInfo {
+            ty: PropType::String,
+            description: "The content to write to the file".to_string(),
+        };
+        let mut properties = HashMap::new();
+        properties.insert("file_path".to_string(), file_path_param);
+        properties.insert("content".to_string(), content);
+
+        let required = properties
+            .keys()
+            .map(|k| k.to_string())
+            .collect::<Vec<String>>();
+
+        let write_tool: Tool = Tool::Function {
+            function: ToolFunction {
+                name: "Write".to_string(),
+                description: "Write content to a file".to_string(),
+                parameters: ToolParam {
+                    ty: ToolParamType::Object,
+                    properties,
+                    required,
+                },
+            },
+        };
+        write_tool
+    }
 }
 
 #[derive(Serialize)]

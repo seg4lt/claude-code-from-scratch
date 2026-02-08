@@ -47,7 +47,7 @@ async fn main() -> color_eyre::Result<()> {
         .with_api_key(api_key);
 
     let client = Client::with_config(config);
-    let tools = vec![Tool::read()];
+    let tools = vec![Tool::read(), Tool::write()];
 
     let mut messages: Vec<Message> = Vec::with_capacity(100);
     messages.push(Message {
@@ -102,6 +102,18 @@ async fn main() -> color_eyre::Result<()> {
                             role: Role::Tool,
                             content: Some(tool_output),
                             tool_call_id: read_tool_call.tool_call_id,
+                            tool_calls: None,
+                        });
+                    }
+                    ToolCallType::Write(w) => {
+                        let tool_output = match std::fs::write(&w.file_path, w.content) {
+                            Ok(_) => "Created the file".to_string(),
+                            Err(e) => format!("Error writing file {}: {}", w.file_path, e),
+                        };
+                        messages.push(Message {
+                            role: Role::Tool,
+                            content: Some(tool_output),
+                            tool_call_id: w.tool_call_id,
                             tool_calls: None,
                         });
                     }
