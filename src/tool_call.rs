@@ -17,10 +17,11 @@ impl ToolCall {
         let response: ToolCall =
             serde_json::from_value(value.clone()).wrap_err("Failed to parse tool_call payload")?;
         match &response {
-            ToolCall::Function { function, .. } => match function.name.as_str() {
+            ToolCall::Function { function, id } => match function.name.as_str() {
                 "Read" => {
-                    let param: ReadToolCallParam = serde_json::from_str(&function.arguments)
+                    let mut param: ReadToolCallParam = serde_json::from_str(&function.arguments)
                         .wrap_err("Failed to parse Read tool arguments")?;
+                    param.tool_call_id = Some(id.clone());
                     Ok(ToolCallType::Read(param))
                 }
                 _ => {
@@ -44,6 +45,7 @@ pub enum ToolCallType {
 
 #[derive(Deserialize, Debug, PartialEq)]
 pub struct ReadToolCallParam {
+    pub tool_call_id: Option<String>,
     pub file_path: String,
 }
 
@@ -68,7 +70,8 @@ mod tests {
         assert_eq!(
             parsed,
             ToolCallType::Read(ReadToolCallParam {
-                file_path: "/path/to/file.txt".to_string()
+                file_path: "/path/to/file.txt".to_string(),
+                tool_call_id: Some("call_abc123".to_string()),
             })
         );
     }
@@ -90,10 +93,11 @@ mod tests {
         let read_param: Vec<ToolCallType> = response
             .iter()
             .map(|t| match &t {
-                ToolCall::Function { function, .. } => match function.name.as_str() {
+                ToolCall::Function { id, function } => match function.name.as_str() {
                     "Read" => {
-                        let param: ReadToolCallParam =
+                        let mut param: ReadToolCallParam =
                             serde_json::from_str(&function.arguments).unwrap();
+                        param.tool_call_id = Some(id.clone());
                         ToolCallType::Read(param)
                     }
                     _ => panic!("Unknown function name: {}", function.name),
@@ -105,7 +109,8 @@ mod tests {
         assert_eq!(
             read_param[0],
             ToolCallType::Read(ReadToolCallParam {
-                file_path: "/path/to/file.txt".to_string()
+                file_path: "/path/to/file.txt".to_string(),
+                tool_call_id: Some("call_abc123".to_string())
             })
         );
     }
