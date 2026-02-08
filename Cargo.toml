@@ -12,3 +12,9 @@ clap = { version = "4.3.14", features = ["derive"] }                 # CLI argum
 serde_json = "1.0.149"                                                # JSON serialization/deserialization
 dotenvy = "0.15.7"
 serde = { version = "1.0.228", features = ["derive"] }
+color-eyre = "0.6.5"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[profile.dev.package.backtrace]
+opt-level = 3

@@ -1,9 +1,17 @@
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
+use color_eyre::eyre::WrapErr;
 use dotenvy;
-use serde::Serialize;
 use serde_json::{Value, json};
-use std::{collections::HashMap, env, process};
+use std::{env, process};
+
+use crate::{
+    tool::Tool,
+    tool_call::{ToolCall, ToolCallType},
+};
+
+mod tool;
+mod tool_call;
 
 #[derive(Parser)]
 #[command(author, version, about)]
@@ -13,8 +21,14 @@ struct Args {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> color_eyre::Result<()> {
     dotenvy::dotenv().ok();
+    // unsafe {
+    //     std::env::set_var("RUST_LOG", "debug");
+    // }
+    tracing_subscriber::fmt::init();
+    color_eyre::install()?;
+
     let args = Args::parse();
 
     let base_url = env::var("OPENROUTER_BASE_URL")
@@ -48,131 +62,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }))
         .await?;
 
-    eprintln!("Logs from your program will appear here!");
-
     if let Some(content) = response["choices"][0]["message"]["content"].as_str() {
-        println!("{}", content);
+        if content.len() != 0 {
+            println!("{}", content);
+        }
+    }
+    if let Some(tool_calls) = response["choices"][0]["message"]["tool_calls"].as_array() {
+        for tool_call_value in tool_calls {
+            let tool_call = ToolCall::parse_from_value(tool_call_value)?;
+            match tool_call {
+                ToolCallType::Read(r) => {
+                    match std::fs::read_to_string(r.file_path) {
+                        Ok(c) => println!("{}", c),
+                        Err(e) => eprintln!("{:?}", e),
+                    };
+                }
+            }
+        }
+    } else {
+        tracing::debug!("No tool calls found in the response");
     }
 
     Ok(())
 }
-
-#[derive(Serialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
-enum Tool {
-    Function { function: FunctionDefn },
-}
-
-impl Tool {
-    fn read() -> Self {
-        let file_path_param = ToolPropInfo {
-            ty: PropType::String,
-            description: "The path to the file to read".to_string(),
-        };
-        let mut properties = HashMap::new();
-        properties.insert("file_path".to_string(), file_path_param);
-
-        let required = properties
-            .keys()
-            .map(|k| k.to_string())
-            .collect::<Vec<String>>();
-
-        let read_tool: Tool = Tool::Function {
-            function: FunctionDefn {
-                name: "Read".to_string(),
-                description: "Read and return the contents of a file".to_string(),
-                parameters: ToolParam {
-                    ty: ToolParamType::Object,
-                    properties,
-                    required,
-                },
-            },
-        };
-        read_tool
-    }
-}
-
-#[derive(Serialize)]
-struct FunctionDefn {
-    name: String,
-    description: String,
-    parameters: ToolParam,
-}
-
-#[derive(Serialize)]
-struct ToolParam {
-    #[serde(rename = "type")]
-    ty: ToolParamType,
-    properties: HashMap<String, ToolPropInfo>,
-    required: Vec<String>,
-}
-#[derive(Serialize)]
-#[serde(rename_all = "lowercase")]
-enum ToolParamType {
-    Object,
-}
-#[derive(Serialize)]
-struct ToolPropInfo {
-    #[serde(rename = "type")]
-    ty: PropType,
-    description: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "lowercase")]
-enum PropType {
-    String,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_read_tool() {
-        let read_tool = Tool::read();
-        let expected_json = r#"{
-  "type": "function",
-  "function": {
-    "name": "Read",
-    "description": "Read and return the contents of a file",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "file_path": {
-          "type": "string",
-          "description": "The path to the file to read"
-        }
-      },
-      "required": [
-        "file_path"
-      ]
-    }
-  }
-}"#;
-        assert_eq!(
-            serde_json::to_string_pretty(&read_tool).unwrap(),
-            expected_json
-        );
-    }
-}
-
-/*
-{
-  "type": "function",
-  "function": {
-    "name": "Read",
-    "description": "Read and return the contents of a file",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "file_path": {
-          "type": "string",
-          "description": "The path to the file to read"
-        }
-      },
-      "required": ["file_path"]
-    }
-  }
-}
- */
